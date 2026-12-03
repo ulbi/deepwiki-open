@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import mermaid from 'mermaid';
+import { sanitizeMermaid, repairMermaidChart } from '../utils/mermaidSanitize';
 // We'll use dynamic import for svg-pan-zoom
 
 // Initialize mermaid with defaults - Japanese aesthetic
@@ -365,8 +366,19 @@ const Mermaid: React.FC<MermaidProps> = ({ chart, className = '', zoomingEnabled
         setError(null);
         setSvg('');
 
-        // Render the chart directly without preprocessing
-        const { svg: renderedSvg } = await mermaid.render(idRef.current, chart);
+        // Render the sanitized chart, falling back to an aggressive
+        // repair round if Mermaid still rejects it (issue #437).
+        const sanitized = sanitizeMermaid(chart);
+        let rendered: string;
+        try {
+          ({ svg: rendered } = await mermaid.render(idRef.current, sanitized));
+        } catch {
+          ({ svg: rendered } = await mermaid.render(
+            `${idRef.current}-repair`,
+            repairMermaidChart(sanitized)
+          ));
+        }
+        const renderedSvg = rendered;
 
         if (!isMounted) return;
 
