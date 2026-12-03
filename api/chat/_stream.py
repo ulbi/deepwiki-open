@@ -16,8 +16,6 @@ from api.logger import get_logger
 
 if TYPE_CHECKING:
     from ollama import ChatResponse
-    from openai import AsyncStream
-    from openai.types.chat import ChatCompletionChunk
 
     from api.clients import OpenAIClient
 
@@ -159,18 +157,16 @@ class _OpenAICompatStreamer(ChatStreamer):
         api_kwargs = self.client.convert_inputs_to_api_kwargs(
             input=prompt, model_kwargs=self.model_kwargs, model_type=ModelType.LLM
         )
-        response: "AsyncStream[ChatCompletionChunk]" = await self.client.acall(
+        response = await self.client.acall(
             api_kwargs=api_kwargs,
             model_type=ModelType.LLM,
         )
 
-        async for chunk in response:
-            if (
-                chunk.choices
-                and chunk.choices[0].delta is not None
-                and chunk.choices[0].delta.content is not None
-            ):
-                yield chunk.choices[0].delta.content
+        async for event in response:
+            if getattr(event, "type", "") == "response.output_text.delta":
+                delta = getattr(event, "delta", None)
+                if delta:
+                    yield delta
 
 
 class OpenAIChatStreamer(_OpenAICompatStreamer):
